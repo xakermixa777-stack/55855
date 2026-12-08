@@ -1,0 +1,57 @@
+name: Build KRD Logistics APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main, master ]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: temurin
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v3
+        with:
+          gradle-version: '8.7'
+
+      - name: Download bundled offline libraries
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p app/src/main/assets/lib
+          curl --retry 3 --fail --location --silent --show-error \
+            https://unpkg.com/leaflet@1.9.4/dist/leaflet.css \
+            -o app/src/main/assets/lib/leaflet.css
+          curl --retry 3 --fail --location --silent --show-error \
+            https://unpkg.com/leaflet@1.9.4/dist/leaflet.js \
+            -o app/src/main/assets/lib/leaflet.js
+          curl --retry 3 --fail --location --silent --show-error \
+            https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js \
+            -o app/src/main/assets/lib/xlsx.full.min.js
+          test -s app/src/main/assets/lib/leaflet.css
+          test -s app/src/main/assets/lib/leaflet.js
+          test -s app/src/main/assets/lib/xlsx.full.min.js
+
+      - name: Build debug and unsigned release APKs
+        run: gradle --no-daemon --stacktrace assembleDebug assembleRelease
+
+      - name: Upload APK files
+        uses: actions/upload-artifact@v4
+        with:
+          name: KRD-Logistics-v10-APK
+          if-no-files-found: error
+          path: |
+            app/build/outputs/apk/debug/*.apk
+            app/build/outputs/apk/release/*.apk
